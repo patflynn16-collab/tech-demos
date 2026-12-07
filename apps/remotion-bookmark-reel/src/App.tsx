@@ -302,6 +302,9 @@ export default function App() {
                   controls
                   loop
                   autoPlay
+                  // The reel has no audio; a muted player lets browsers
+                  // allow autoplay.
+                  initiallyMuted
                 />
               </div>
               {!parsed.success ? (
