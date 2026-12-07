@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Player } from "@remotion/player";
 import { Clapperboard, Download, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +36,7 @@ import {
   VIDEO_WIDTH,
   calculateReelDuration,
   reelSchema,
+  themeSchema,
   type ReelProps,
 } from "@/remotion/schema";
 import { useRenderJob } from "@/hooks/use-render-job";
@@ -59,11 +60,23 @@ export default function App() {
   const render = useRenderJob();
 
   const parsed = useMemo(() => reelSchema.safeParse(reel), [reel]);
-  const lastValid = useRef<ReelProps>(reel);
-  if (parsed.success) {
-    lastValid.current = parsed.data;
-  }
-  const preview = lastValid.current;
+  // The Player always needs valid props, so fill blanks with placeholders
+  // while the user is mid-edit.
+  const preview = useMemo<ReelProps>(() => {
+    if (parsed.success) {
+      return parsed.data;
+    }
+    return {
+      title: reel.title.trim() || "Weekly Highlights",
+      theme: themeSchema.safeParse(reel.theme).success
+        ? reel.theme
+        : { accent: "#38bdf8", mode: "dark" },
+      items: reel.items.map((item) => ({
+        ...item,
+        title: item.title.trim() || "…",
+      })),
+    };
+  }, [parsed, reel]);
   const durationInFrames = calculateReelDuration(preview.items.length);
   const seconds = (durationInFrames / VIDEO_FPS).toFixed(1);
 
@@ -293,8 +306,8 @@ export default function App() {
               </div>
               {!parsed.success ? (
                 <p className="mt-3 text-sm text-destructive">
-                  {parsed.error.issues[0]?.message} — the preview shows the
-                  last valid state.
+                  {parsed.error.issues[0]?.message} — the preview fills in
+                  placeholders until it&apos;s fixed.
                 </p>
               ) : null}
             </CardContent>
