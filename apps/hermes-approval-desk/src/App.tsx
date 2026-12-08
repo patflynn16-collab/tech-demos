@@ -8,19 +8,32 @@ import { BriefEditor } from '@/components/BriefEditor'
 import { Timeline } from '@/components/Timeline'
 import { pendingApprovals, useRun } from '@/hooks/useRun'
 import { fetchStatus, type DeskStatus } from '@/lib/api'
+import { STATIC_DEMO } from '@/lib/static-demo'
 import { splitRequest } from '@/shared/splitter'
 import type { Brief } from '@/shared/events'
 
 const SAMPLE_REQUEST =
   'Research what shipped in the latest Hermes Agent release, then draft a short internal summary with the highlights'
 
+/** Fixed status for the hosted static build, which has no bridge server. */
+const STATIC_STATUS: DeskStatus = {
+  mode: 'mock',
+  hermes: {
+    reachable: false,
+    authenticated: false,
+    detail: 'Hosted demo: the mock replay runs entirely in your browser.',
+    baseUrl: '',
+  },
+}
+
 export default function App() {
-  const [status, setStatus] = useState<DeskStatus | null>(null)
+  const [status, setStatus] = useState<DeskStatus | null>(STATIC_DEMO ? STATIC_STATUS : null)
   const [request, setRequest] = useState(SAMPLE_REQUEST)
   const [briefs, setBriefs] = useState<Brief[]>([])
   const run = useRun()
 
   useEffect(() => {
+    if (STATIC_DEMO) return
     fetchStatus().then(setStatus).catch(() => setStatus(null))
   }, [])
 
@@ -41,10 +54,16 @@ export default function App() {
             </p>
           </div>
           {status && (
-            <div className="flex items-center gap-2" title={status.hermes.detail}>
+            <div className="flex flex-col items-end gap-1" title={status.hermes.detail}>
               <Badge variant={status.mode === 'live' ? 'default' : 'secondary'}>
                 {status.mode === 'live' ? 'Live · Hermes connected' : 'Mock replay'}
               </Badge>
+              {STATIC_DEMO && (
+                <p className="text-muted-foreground text-xs">
+                  Live mode is disabled on this hosted demo — run{' '}
+                  <code>bun install && bun run dev</code> locally.
+                </p>
+              )}
             </div>
           )}
         </div>

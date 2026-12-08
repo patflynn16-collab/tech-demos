@@ -1,5 +1,6 @@
 {
   "name": "hermes-approval-desk",
+  "description": "Brief a local Hermes Agent, watch every step, and gate risky commands and file writes with Allow/Deny.",
   "private": true,
   "version": "0.1.0",
   "type": "module",

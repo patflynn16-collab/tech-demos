@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { parseDeskEvent, type Brief, type DeskEvent } from '@/shared/events'
+import type { Run } from '@/shared/run'
 import { createRun, sendDecision } from '@/lib/api'
+import { startLocalRun } from '@/lib/local-run'
+import { STATIC_DEMO } from '@/lib/static-demo'
 
 export interface RunState {
   runId: string | null
@@ -15,12 +18,36 @@ const initial: RunState = { runId: null, mode: null, events: [], running: false,
 export function useRun() {
   const [state, setState] = useState<RunState>(initial)
   const sourceRef = useRef<EventSource | null>(null)
+  const localRunRef = useRef<Run | null>(null)
 
-  useEffect(() => () => sourceRef.current?.close(), [])
+  useEffect(
+    () => () => {
+      sourceRef.current?.close()
+      localRunRef.current?.gate.denyAll()
+    },
+    [],
+  )
 
   const start = useCallback(async (briefs: Brief[], mode?: 'mock' | 'live') => {
     sourceRef.current?.close()
+    localRunRef.current?.gate.denyAll()
+    localRunRef.current = null
     setState({ ...initial, running: true })
+
+    if (STATIC_DEMO) {
+      // Hosted static build: no bridge server, so the mock replay runs
+      // right here in the browser against the same engine.
+      const run = startLocalRun(briefs, (event) => {
+        setState((s) => {
+          const done = event.type === 'run.completed' || event.type === 'error'
+          return { ...s, events: [...s.events, event], running: s.running && !done }
+        })
+      })
+      localRunRef.current = run
+      setState((s) => ({ ...s, runId: run.id, mode: 'mock' }))
+      return
+    }
+
     try {
       const { runId, mode: actualMode } = await createRun(briefs, mode)
       setState((s) => ({ ...s, runId, mode: actualMode }))
@@ -54,6 +81,10 @@ export function useRun() {
 
   const decide = useCallback(
     async (approvalId: string, decision: 'allow' | 'deny') => {
+      if (localRunRef.current) {
+        localRunRef.current.decide(approvalId, decision)
+        return
+      }
       if (!state.runId) return
       await sendDecision(state.runId, approvalId, decision)
     },
@@ -62,6 +93,8 @@ export function useRun() {
 
   const reset = useCallback(() => {
     sourceRef.current?.close()
+    localRunRef.current?.gate.denyAll()
+    localRunRef.current = null
     setState(initial)
   }, [])
 
