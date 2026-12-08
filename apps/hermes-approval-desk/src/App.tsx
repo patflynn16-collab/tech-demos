@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { BriefEditor } from '@/components/BriefEditor'
 import { Timeline } from '@/components/Timeline'
 import { pendingApprovals, useRun } from '@/hooks/useRun'
-import { fetchStatus, type DeskStatus } from '@/lib/api'
+import { fetchStatus, selectRunMode, type DeskStatus } from '@/lib/api'
 import { STATIC_DEMO } from '@/lib/static-demo'
 import { splitRequest } from '@/shared/splitter'
 import type { Brief } from '@/shared/events'
@@ -112,7 +112,7 @@ export default function App() {
                 <Button
                   className="w-full"
                   disabled={!canStart || run.running}
-                  onClick={() => run.start(briefs)}
+                  onClick={() => run.start(briefs, selectRunMode(status))}
                 >
                   {run.running ? 'Running…' : `Start run (${briefs.length} brief${briefs.length === 1 ? '' : 's'})`}
                 </Button>

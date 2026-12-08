@@ -98,13 +98,21 @@ export async function detectHermes(config: HermesConfig): Promise<HermesStatus> 
   }
 }
 
-interface SseEvent {
+export interface SseEvent {
   event: string
   data: unknown
 }
 
-/** Minimal SSE parser; skips `: keepalive` comment lines per the Hermes docs. */
-async function* parseSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseEvent> {
+/**
+ * Minimal SSE parser; skips `: keepalive` comment lines per the Hermes docs.
+ *
+ * Hermes v1.0.0 emits frames as `id: N` + `data: {"event":"tool.started",…}`
+ * with NO `event:` line (`_sse_frame` in gateway/platforms/api_server.py), so
+ * when a frame has no `event:` line — or only the SSE default "message" —
+ * the type comes from the `event` field inside the JSON payload. Explicit
+ * `event:` lines are still honored.
+ */
+export async function* parseSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseEvent> {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   while (true) {
@@ -115,7 +123,7 @@ async function* parseSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseEv
     while ((sep = buffer.indexOf('\n\n')) !== -1) {
       const block = buffer.slice(0, sep)
       buffer = buffer.slice(sep + 2)
-      let eventName = 'message'
+      let eventName: string | null = null
       const dataLines: string[] = []
       for (const line of block.split('\n')) {
         if (line.startsWith(':')) continue
@@ -130,7 +138,12 @@ async function* parseSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseEv
       } catch {
         // keep as string
       }
-      yield { event: eventName, data }
+      let event = eventName ?? 'message'
+      if (eventName === null || eventName === 'message') {
+        const embedded = asRecord(data).event
+        if (typeof embedded === 'string' && embedded) event = embedded
+      }
+      yield { event, data }
     }
   }
 }
@@ -290,13 +303,63 @@ async function runBrief(
   flushText()
 }
 
-interface PendingControl {
-  prompt_id?: string
-  request_id?: string
-  execution_generation?: number
-  tool?: string
-  preview?: string
-  reason?: string
+/** Hermes auto-denies unattended approval prompts after this long. */
+export const HERMES_APPROVAL_TIMEOUT_MS = 300_000
+
+export interface ApprovalRequestInfo {
+  requestId: string
+  generation: number
+  tool: string
+  command: string
+  reason: string
+  /** What the desk shows on the approval card, under the reason. */
+  args: Record<string, unknown>
+}
+
+/**
+ * Maps a Hermes v1.0.0 `approval.request` payload onto the desk's card.
+ * Hermes carries the gated action as `command` + `description`
+ * (approval/gateway_wait.py); older/other shapes used `tool` / `preview` /
+ * `reason`, which stay as fallbacks. `fallback` is the matching entry from
+ * `pending_controls` on the run status, used only for fields the event lacks.
+ */
+export function mapApprovalRequest(
+  eventPayload: Record<string, unknown>,
+  fallback: Record<string, unknown> = {},
+): ApprovalRequestInfo {
+  const pick = (key: string): unknown => eventPayload[key] ?? fallback[key]
+
+  const requestId = str(pick('request_id') ?? pick('prompt_id'))
+  const rawGeneration = pick('execution_generation')
+  const generation = typeof rawGeneration === 'number' ? rawGeneration : 0
+  const command = str(pick('command') ?? pick('preview'))
+  const tool = str(pick('tool'), command ? 'terminal' : 'gated action')
+  const reason = str(
+    pick('description') ?? pick('reason'),
+    command
+      ? `Hermes flagged this command as dangerous and paused before running it.`
+      : `Hermes paused: "${tool}" is gated by its approval policy.`,
+  )
+  return {
+    requestId,
+    generation,
+    tool,
+    command,
+    reason,
+    args: command ? { command } : {},
+  }
+}
+
+/** The exact body `POST /v1/runs/{id}/approval` expects — nothing more. */
+export function approvalDecisionBody(
+  info: Pick<ApprovalRequestInfo, 'requestId' | 'generation'>,
+  decision: 'allow' | 'deny',
+): { request_id: string; execution_generation: number; choice: 'once' | 'deny' } {
+  return {
+    request_id: info.requestId,
+    execution_generation: info.generation,
+    choice: decision === 'allow' ? 'once' : 'deny',
+  }
 }
 
 async function handleApproval(
@@ -307,10 +370,11 @@ async function handleApproval(
   config: HermesConfig,
   headers: Record<string, string>,
 ): Promise<void> {
-  // The SSE event announces the pause; the authoritative identity
-  // (prompt_id + execution_generation) comes from the run status.
-  let control: PendingControl = eventPayload as PendingControl
-  if (!control.prompt_id && !control.request_id) {
+  // The approval.request event itself carries request_id +
+  // execution_generation. Only if it somehow lacks them, fall back to
+  // `pending_controls` on the run status.
+  let fallback: Record<string, unknown> = {}
+  if (eventPayload.request_id === undefined && eventPayload.prompt_id === undefined) {
     const status = await fetch(`${config.baseUrl}/v1/runs/${hermesRunId}`, {
       headers: { Authorization: headers.Authorization },
     })
@@ -318,42 +382,62 @@ async function handleApproval(
       const body = asRecord(await status.json())
       const controls = body.pending_controls
       if (Array.isArray(controls) && controls.length > 0) {
-        control = asRecord(controls[0]) as PendingControl
+        fallback = asRecord(controls[0])
       }
     }
   }
 
-  const requestId = str(control.request_id ?? control.prompt_id)
-  const generation =
-    typeof control.execution_generation === 'number' ? control.execution_generation : 0
-  const tool = str(control.tool ?? eventPayload.tool, 'gated action')
-  const preview = str(control.preview ?? eventPayload.preview)
-
-  const approvalId = `live-appr-${requestId || Date.now()}`
-  const callId = `live-gated-${requestId || Date.now()}`
+  const info = mapApprovalRequest(eventPayload, fallback)
+  const approvalId = `live-appr-${info.requestId || Date.now()}`
+  const callId = `live-gated-${info.requestId || Date.now()}`
   run.emit({
     type: 'approval.request',
     briefId: brief.id,
     approvalId,
     callId,
-    tool,
-    args: preview ? { preview } : {},
-    reason: str(control.reason, `Hermes paused: "${tool}" is gated by its approval policy.`),
+    tool: info.tool,
+    args: info.args,
+    reason: info.reason,
   })
 
-  const { decision } = await run.gate.wait(approvalId, callId, tool)
+  // Hermes auto-denies an unanswered prompt after 300s; mirror that locally
+  // so the card doesn't hang forever waiting for a click.
+  const pending = run.gate.wait(approvalId, callId, info.tool)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    run.gate.decide(approvalId, 'deny')
+  }, HERMES_APPROVAL_TIMEOUT_MS)
+  const { decision } = await pending
+  clearTimeout(timer)
   run.emit({ type: 'approval.decision', briefId: brief.id, approvalId, callId, decision })
+
+  if (timedOut) {
+    run.emit({
+      type: 'step',
+      briefId: brief.id,
+      text:
+        'No decision arrived within 300 seconds. Hermes auto-denies unattended approvals ' +
+        'after 300s, so this action was denied and the agent moves on without it.',
+    })
+    return
+  }
 
   const resp = await fetch(`${config.baseUrl}/v1/runs/${hermesRunId}/approval`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      request_id: requestId,
-      execution_generation: generation,
-      choice: decision === 'allow' ? 'once' : 'deny',
-    }),
+    body: JSON.stringify(approvalDecisionBody(info, decision)),
   })
-  if (!resp.ok) {
+  if (resp.status === 409) {
+    run.emit({
+      type: 'step',
+      briefId: brief.id,
+      text:
+        'Hermes reported this approval as stale (HTTP 409): it was already resolved — ' +
+        'most likely auto-denied after the 300s timeout or decided elsewhere. ' +
+        'The run continues with that earlier outcome.',
+    })
+  } else if (!resp.ok) {
     run.emit({
       type: 'error',
       briefId: brief.id,
