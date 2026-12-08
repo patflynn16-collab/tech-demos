@@ -1,5 +1,20 @@
 {
   "proposed": [],
-  "approved": [],
-  "skipped": []
+  "approved": [
+    {
+      "id": "2129608914220048842",
+      "title": "Remotion",
+      "url": "https://x.com/0xMorlex/status/2129608914220048842",
+      "date": "2026-12-07",
+      "approved_date": "2026-12-07"
+    }
+  ],
+  "skipped": [
+    {
+      "id": "2125971353241076162",
+      "title": "TypeSafe Jev",
+      "url": "https://x.com/Mahaximus_/status/2125971353241076162",
+      "date": "2026-12-05"
+    }
+  ]
 }

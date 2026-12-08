@@ -1,0 +1,26 @@
+{
+  "title": "Weekly Highlights",
+  "theme": { "accent": "#38bdf8", "mode": "dark" },
+  "items": [
+    {
+      "title": "Remotion — video in React",
+      "note": "Write videos as React components, preview them live, render MP4s with code.",
+      "handle": "@remotion"
+    },
+    {
+      "title": "https://x.com/0xMorlex/status/2129608914220048842",
+      "note": "The thread of 12 open-source repos that kicked off this week's picks.",
+      "handle": "@0xMorlex"
+    },
+    {
+      "title": "Bun ships everywhere",
+      "note": "One runtime for scripts, servers, tests, and package installs.",
+      "handle": "@bunjavascript"
+    },
+    {
+      "title": "shadcn/ui presets",
+      "note": "Minimal, composable UI primitives you copy into your own codebase.",
+      "handle": "@shadcn"
+    }
+  ]
+}
