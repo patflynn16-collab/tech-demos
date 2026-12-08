@@ -2,11 +2,13 @@ name: Deploy demos to Cloudflare Pages
 
 # Builds every app under apps/* that has a `build` script into one static
 # site (see scripts/build-pages.ts) and deploys it to a single Cloudflare
-# Pages project. Each app is served at https://tech-demos.pages.dev/<slug>/
-# with an index at /. Pushes to main deploy production; pull requests get a
-# preview deploy (when secrets are available to the run).
+# Pages project. Each app is served at
+# https://patflynn-tech-demos.pages.dev/<slug>/ with an index at /.
+# Pushes to main deploy production; pull requests get a preview deploy
+# (when secrets are available to the run).
 #
-# Required repo secrets (Settings > Secrets and variables > Actions):
+# Required repository Actions secrets
+# (Settings > Secrets and variables > Actions > Repository secrets):
 #   CLOUDFLARE_API_TOKEN   – API token with Account > Cloudflare Pages > Edit
 #   CLOUDFLARE_ACCOUNT_ID  – the Cloudflare account ID
 # If either is missing, the deploy is skipped with a notice instead of failing.
@@ -25,7 +27,9 @@ permissions:
   contents: read
 
 env:
-  PAGES_PROJECT: tech-demos
+  # "tech-demos.pages.dev" is already taken by an unrelated project, so the
+  # Pages project (and *.pages.dev subdomain) carries the owner prefix.
+  PAGES_PROJECT: patflynn-tech-demos
 
 jobs:
   build-and-deploy:
@@ -46,13 +50,17 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+          missing=""
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="CLOUDFLARE_API_TOKEN"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing="${missing:+$missing and }CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            msg="Skipping Cloudflare Pages deploy: CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID repo secrets are not set. Add them under Settings > Secrets and variables > Actions to enable deploys."
+            msg="Skipping Cloudflare Pages deploy: $missing not visible to this run. Both must be *repository* Actions secrets: Settings > Secrets and variables > Actions > 'Secrets' tab > 'Repository secrets' (not Variables, not environment secrets, not Dependabot secrets). Secrets added after a run started don't apply to it — re-run this workflow after adding them."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Both Cloudflare secrets are present."
           fi
 
       - name: Create Pages project if missing
@@ -68,6 +76,7 @@ jobs:
           fi
 
       - name: Deploy to Cloudflare Pages
+        id: deploy
         if: steps.cf.outputs.configured == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -80,7 +89,44 @@ jobs:
             --branch="$DEPLOY_BRANCH" \
             --commit-dirty=true | tee deploy.log
           url=$(grep -Eo 'https://[^ ]+\.pages\.dev' deploy.log | tail -1 || true)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
           {
             echo "Deployed to Cloudflare Pages (branch: \`$DEPLOY_BRANCH\`)."
             [ -n "$url" ] && echo "URL: $url"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify the deployed site lists our apps
+        if: steps.cf.outputs.configured == 'true'
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          IS_PRODUCTION: ${{ github.event_name != 'pull_request' }}
+        run: |
+          slugs=$(cd dist-pages && ls -d */ | tr -d '/')
+          verify() {
+            local base="$1" html="" ok attempt
+            for attempt in $(seq 1 12); do
+              html=$(curl -fsSL --max-time 15 "$base/" 2>/dev/null || true)
+              ok=true
+              for slug in $slugs; do
+                printf '%s' "$html" | grep -q "href=\"/$slug/\"" || ok=false
+              done
+              if $ok; then
+                echo "OK: $base/ lists all apps ($(echo $slugs | tr '\n' ' '))."
+                return 0
+              fi
+              echo "Attempt $attempt: $base/ does not list all apps yet; retrying in 10s…"
+              sleep 10
+            done
+            echo "::error::$base/ does not list our apps ($(echo $slugs | tr '\n' ' ')). Either the deploy is broken or that pages.dev subdomain is serving someone else's site."
+            return 1
+          }
+          # The unique per-deployment URL proves our upload works.
+          if [ -n "$DEPLOY_URL" ]; then
+            verify "$DEPLOY_URL"
+          else
+            echo "::warning::Could not parse a deployment URL from wrangler output."
+          fi
+          # On production deploys, also prove the canonical subdomain is ours.
+          if [ "$IS_PRODUCTION" = "true" ]; then
+            verify "https://$PAGES_PROJECT.pages.dev"
+          fi
