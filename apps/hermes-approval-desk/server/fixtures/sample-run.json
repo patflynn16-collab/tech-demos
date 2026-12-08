@@ -12,7 +12,7 @@
           "tool": "read_file",
           "args": { "path": "README.md" },
           "ok": true,
-          "resultPreview": "# tech-demos\\nA monorepo of small demo apps. Current apps: 2. Conventions: Bun, shadcn/ui…"
+          "resultPreview": "# tech-demos\nA monorepo of small demo apps. Current apps: 2. Conventions: Bun, shadcn/ui…"
         },
         { "kind": "step", "delayMs": 800, "text": "The README gives me the layout. I need recent history to ground this work — that means running git, which needs your sign-off." },
         {
@@ -21,7 +21,7 @@
           "tool": "terminal",
           "args": { "command": "git log --oneline -n 8" },
           "ok": true,
-          "resultPreview": "a1f09c2 Fix badge contrast\\n83bd011 Add run timeline\\n6c2e97d Wire SSE reconnect\\n41aa30f Initial scaffold",
+          "resultPreview": "a1f09c2 Fix badge contrast\n83bd011 Add run timeline\n6c2e97d Wire SSE reconnect\n41aa30f Initial scaffold",
           "deniedStep": "Understood — skipping the git inspection and working from the README alone."
         },
         { "kind": "step", "delayMs": 900, "text": "Context gathered. Drafting findings for: {{prompt}}" }
@@ -45,7 +45,7 @@
           "kind": "tool",
           "delayMs": 600,
           "tool": "write_file",
-          "args": { "path": "notes/draft.md", "content": "# Draft\\n\\nGenerated from brief: {{title}}\\n…" },
+          "args": { "path": "notes/draft.md", "content": "# Draft\n\nGenerated from brief: {{title}}\n…" },
           "ok": true,
           "resultPreview": "Wrote 41 lines to notes/draft.md",
           "deniedStep": "File write denied. Keeping the draft in memory and reporting it inline instead."
@@ -73,7 +73,7 @@
           "tool": "terminal",
           "args": { "command": "bun --version && ls -la" },
           "ok": true,
-          "resultPreview": "1.4.5\\ntotal 64\\ndrwxr-xr-x  12 user  staff   384 …",
+          "resultPreview": "1.4.5\ntotal 64\ndrwxr-xr-x  12 user  staff   384 …",
           "deniedStep": "Command denied. Proceeding without environment verification."
         },
         { "kind": "step", "delayMs": 900, "text": "Writing the final result to disk — second approval stop." },
@@ -81,7 +81,7 @@
           "kind": "tool",
           "delayMs": 600,
           "tool": "write_file",
-          "args": { "path": "output/result.md", "content": "# Result for {{title}}\\n…" },
+          "args": { "path": "output/result.md", "content": "# Result for {{title}}\n…" },
           "ok": true,
           "resultPreview": "Wrote 27 lines to output/result.md",
           "deniedStep": "Write denied. Returning the result inline in this timeline instead."
