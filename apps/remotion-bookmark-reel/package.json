@@ -1,5 +1,6 @@
 {
   "name": "remotion-bookmark-reel",
+  "description": "Turn X posts and notes into a weekly highlights video with a live Remotion editor and preview.",
   "private": true,
   "version": "0.0.0",
   "type": "module",

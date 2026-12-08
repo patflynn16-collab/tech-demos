@@ -29,6 +29,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import sampleReel from "@/data/sample-reel.json";
+import { STATIC_DEMO } from "@/lib/static-demo";
 import { HighlightsReel } from "@/remotion/HighlightsReel";
 import {
   VIDEO_FPS,
@@ -323,6 +324,23 @@ export default function App() {
                 Renders an MP4 on the local Bun server with @remotion/renderer
               </CardDescription>
             </CardHeader>
+            {STATIC_DEMO ? (
+              <CardContent className="flex flex-col gap-3">
+                <p className="text-sm">
+                  Rendering runs locally:{" "}
+                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                    bun run dev
+                  </code>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  This hosted demo is static, so the MP4 render server isn&apos;t
+                  available. Clone the repo and run{" "}
+                  <code className="font-mono">bun install && bun run dev</code>{" "}
+                  in apps/remotion-bookmark-reel to render this reel to a real
+                  MP4 with @remotion/renderer.
+                </p>
+              </CardContent>
+            ) : (
             <CardContent className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <Button
@@ -359,6 +377,7 @@ export default function App() {
                 — it can take a minute.
               </p>
             </CardContent>
+            )}
           </Card>
         </div>
       </main>
