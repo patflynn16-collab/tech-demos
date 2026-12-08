@@ -80,26 +80,58 @@ result preview starts with `BLOCKED:`.
 
 ### Enabling it
 
-1. Install Hermes Agent and configure a model provider (see their README; e.g. `hermes setup`).
-2. Enable the API server in `~/.hermes/.env`:
+1. Install Hermes Agent:
+
+   ```powershell
+   # Windows (PowerShell)
+   iex (irm https://hermesagent.com/install.ps1)
+   ```
+
+   ```bash
+   # Mac / WSL2
+   curl -fsSL https://hermesagent.com/install.sh | bash
+   ```
+
+2. Run `hermes setup` to configure a model provider.
+3. Enable the API server in the Hermes `.env` — `%LOCALAPPDATA%\hermes\.env` on Windows,
+   `~/.hermes/.env` otherwise. The key must be **at least 16 characters**:
 
    ```bash
    API_SERVER_ENABLED=true
-   API_SERVER_KEY=change-me-local-dev
+   API_SERVER_KEY=change-me-local-dev-key
    ```
 
-3. Start the gateway: `hermes gateway` (listens on `http://127.0.0.1:8642`).
-4. Start the desk with the same key:
+4. Set manual approvals in the Hermes `config.yaml` (next to the `.env`), so gated commands
+   actually pause instead of being auto-decided:
+
+   ```yaml
+   approvals:
+     mode: manual
+   ```
+
+5. Start the gateway: `hermes gateway` (listens on `http://127.0.0.1:8642`).
+6. Start the desk with the same key, then open http://localhost:5173:
 
    ```bash
-   HERMES_API_KEY=change-me-local-dev bun run dev
+   HERMES_API_KEY=change-me-local-dev-key bun run dev
    # optional: HERMES_BASE_URL=http://127.0.0.1:8642
    ```
 
 The desk auto-detects the gateway on startup (`/health`, then `/v1/capabilities`) and shows a
-**Live · Hermes connected** badge; without a reachable, authenticated gateway it falls back to
-mock mode. Briefs are submitted sequentially, one Hermes run per brief. No CORS setup is needed —
-the browser only ever talks to the local bridge, which talks to Hermes server-to-server.
+**Live · Hermes connected** badge — in that state new runs are sent to Hermes (`mode: "live"`);
+without a reachable, authenticated gateway it falls back to mock mode. Briefs are submitted
+sequentially, one Hermes run per brief. No CORS setup is needed — the browser only ever talks to
+the local bridge, which talks to Hermes server-to-server.
+
+Three things to expect in live mode:
+
+- **Hermes pauses only on commands it flags as dangerous** (its own approval policy). Ordinary
+  file writes do **not** pause in live mode — the desk's stricter command+file-write gate fully
+  applies in mock mode only.
+- **Unattended approvals time out after 300 s**: Hermes auto-denies the prompt, the desk marks
+  the card denied and says so on the timeline.
+- If you answer a card after it was already resolved (for example after that timeout), Hermes
+  returns HTTP 409 and the desk explains the approval went stale instead of erroring out.
 
 ### Honest limitations
 

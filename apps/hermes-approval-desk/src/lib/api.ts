@@ -10,6 +10,20 @@ export interface DeskStatus {
   }
 }
 
+/**
+ * Which mode a new run should request. Live only when the bridge reported a
+ * connected, authenticated Hermes gateway (the "Live · Hermes connected"
+ * badge state); mock otherwise, including while the status fetch is still
+ * pending or failed. `forceMock` keeps an explicit mock escape hatch.
+ */
+export function selectRunMode(
+  status: DeskStatus | null,
+  forceMock = false,
+): 'mock' | 'live' {
+  if (forceMock) return 'mock'
+  return status?.mode === 'live' ? 'live' : 'mock'
+}
+
 export async function fetchStatus(): Promise<DeskStatus> {
   const res = await fetch('/api/status')
   if (!res.ok) throw new Error(`status ${res.status}`)
