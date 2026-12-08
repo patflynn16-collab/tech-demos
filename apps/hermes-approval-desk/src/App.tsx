@@ -1,122 +1,131 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Textarea } from '@/components/ui/textarea'
+import { BriefEditor } from '@/components/BriefEditor'
+import { Timeline } from '@/components/Timeline'
+import { pendingApprovals, useRun } from '@/hooks/useRun'
+import { fetchStatus, type DeskStatus } from '@/lib/api'
+import { splitRequest } from '@/shared/splitter'
+import type { Brief } from '@/shared/events'
 
-function App() {
-  const [count, setCount] = useState(0)
+const SAMPLE_REQUEST =
+  'Research what shipped in the latest Hermes Agent release, then draft a short internal summary with the highlights'
+
+export default function App() {
+  const [status, setStatus] = useState<DeskStatus | null>(null)
+  const [request, setRequest] = useState(SAMPLE_REQUEST)
+  const [briefs, setBriefs] = useState<Brief[]>([])
+  const run = useRun()
+
+  useEffect(() => {
+    fetchStatus().then(setStatus).catch(() => setStatus(null))
+  }, [])
+
+  const pending = useMemo(() => pendingApprovals(run.events), [run.events])
+  const hasRun = run.runId !== null
+  const canStart = briefs.length > 0 && briefs.every((b) => b.title.trim() && b.prompt.trim())
+
+  const split = () => setBriefs(splitRequest(request))
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="bg-background min-h-screen">
+      <header className="border-b">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">Hermes Approval Desk</h1>
+            <p className="text-muted-foreground text-xs">
+              Brief a local Hermes Agent, watch every step, and gate anything risky.
+            </p>
+          </div>
+          {status && (
+            <div className="flex items-center gap-2" title={status.hermes.detail}>
+              <Badge variant={status.mode === 'live' ? 'default' : 'secondary'}>
+                {status.mode === 'live' ? 'Live · Hermes connected' : 'Mock replay'}
+              </Badge>
+            </div>
+          )}
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
+      <main className="mx-auto grid max-w-6xl gap-6 px-6 py-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">1 · Describe the job</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Textarea
+                value={request}
+                onChange={(e) => setRequest(e.target.value)}
+                placeholder="What should the agent do? Separate tasks with new lines or “then”."
+                className="min-h-24"
+                disabled={run.running}
+              />
+              <div className="flex gap-2">
+                <Button onClick={split} disabled={run.running || !request.trim()}>
+                  Split into briefs
+                </Button>
+                {hasRun && !run.running && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      run.reset()
+                      setBriefs([])
+                    }}
+                  >
+                    New run
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
+          {briefs.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">2 · Edit the briefs</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <BriefEditor briefs={briefs} disabled={run.running} onChange={setBriefs} />
+                <Button
+                  className="w-full"
+                  disabled={!canStart || run.running}
+                  onClick={() => run.start(briefs)}
                 >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+                  {run.running ? 'Running…' : `Start run (${briefs.length} brief${briefs.length === 1 ? '' : 's'})`}
+                </Button>
+                {run.error && <p className="text-destructive text-sm">{run.error}</p>}
+              </CardContent>
+            </Card>
+          )}
+        </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        <section>
+          <Card className="h-[calc(100vh-10rem)]">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-base">3 · Live timeline</CardTitle>
+              {pending.size > 0 && (
+                <Badge className="bg-amber-500 text-white dark:bg-amber-600">
+                  {pending.size} awaiting your decision
+                </Badge>
+              )}
+            </CardHeader>
+            <CardContent className="h-[calc(100%-4rem)]">
+              <ScrollArea className="h-full pr-3">
+                <Timeline
+                  events={run.events}
+                  pending={pending}
+                  running={run.running}
+                  onDecide={run.decide}
+                />
+              </ScrollArea>
+            </CardContent>
+          </Card>
+        </section>
+      </main>
+    </div>
   )
 }
-
-export default App
