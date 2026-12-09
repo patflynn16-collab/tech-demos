@@ -8,6 +8,9 @@ gradient) and a drop shadow, then download a full-size PNG.
 
 ![rembg Sticker Studio editing a corgi sticker](docs/screenshot.png)
 
+There is also a [screen-recorded demo video](docs/demo.mp4) of the full flow: sample → removal →
+compare slider → background/outline/shadow styling → PNG download.
+
 ## How it maps to rembg
 
 rembg is a Python CLI/library that runs U²-Net / ISNet ONNX models server-side. This demo shows
