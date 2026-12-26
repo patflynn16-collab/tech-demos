@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-navy-950: #070e1c;
+  --color-navy-900: #0b1f3a;
+  --color-navy-800: #13254a;
+  --color-navy-700: #1d3460;
+  --color-gold: #c9a227;
+  --color-gold-soft: #e7c768;
+  --color-ivory: #f5efdf;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  /* Full-viewport canvas app — the page itself never scrolls. */
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Thin, unobtrusive scrollbar for the bot roster strip. */
+.roster-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, #c9a227 45%, transparent) transparent;
+}
