@@ -63,7 +63,10 @@ export default function App() {
     (index: number | null) => {
       setSelected(index)
       setActivePreset(null)
-      if (index !== null) flyTo(deskCameraPose(index))
+      if (index !== null) {
+        const portrait = window.innerHeight > window.innerWidth
+        flyTo(deskCameraPose(index, portrait ? 1.5 : 1))
+      }
     },
     [flyTo],
   )
@@ -190,7 +193,7 @@ export default function App() {
         {bot && botStatus && (
           <Card
             data-testid="detail-card"
-            className="absolute top-[4.6rem] right-3 left-3 z-10 p-4 sm:left-auto sm:w-80"
+            className="absolute right-3 bottom-[8.5rem] left-3 z-10 p-4 sm:top-[4.6rem] sm:bottom-auto sm:left-auto sm:w-80"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">

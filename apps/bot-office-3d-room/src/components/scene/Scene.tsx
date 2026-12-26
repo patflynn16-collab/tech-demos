@@ -84,6 +84,8 @@ function buildStatic() {
   }
 
   const painted: Inst[] = [
+    // Ground slab under the tiles so seams read as dark grout, not sky bleed
+    { p: [0, -0.1, 0], s: [18.4, 0.12, 13.4], c: '#081427' },
     // Walls (navy)
     { p: [0, 2.2, -6.65], s: [18.6, 4.4, 0.3], c: '#13254a' },
     { p: [-9.15, 2.2, 0], s: [0.3, 4.4, 13.6], c: '#13254a' },
@@ -537,14 +539,14 @@ function Office({
     <group>
       {/* Lighting rig */}
       <hemisphereLight
-        intensity={night ? 0.22 : 0.6}
+        intensity={night ? 0.22 : 0.75}
         color={night ? '#24355c' : '#e8f0fb'}
-        groundColor={night ? '#0a0f1c' : '#38404f'}
+        groundColor={night ? '#0a0f1c' : '#46506a'}
       />
-      <ambientLight intensity={night ? 0.12 : 0.3} />
+      <ambientLight intensity={night ? 0.12 : 0.42} />
       <directionalLight
         position={[8, 12, 7]}
-        intensity={night ? 0.35 : 2.0}
+        intensity={night ? 0.35 : 2.3}
         color={night ? '#9db4e8' : '#ffe7c4'}
         castShadow
         shadow-mapSize-width={2048}

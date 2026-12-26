@@ -139,13 +139,17 @@ export interface CameraPose {
   target: readonly [number, number, number]
 }
 
-/** Stand in the aisle in front of desk `i`, looking at its monitor. */
-export function deskCameraPose(i: number): CameraPose {
+/**
+ * Stand in the aisle in front of desk `i`, looking at its monitor.
+ * `zoomOut` > 1 pulls the camera further back (narrow portrait screens).
+ */
+export function deskCameraPose(i: number, zoomOut = 1): CameraPose {
   const desk = DESKS[i]
   const [fx, fz] = deskFacing(desk)
   const [x, , z] = desk.position
+  const dist = 3.1 * zoomOut
   return {
-    position: [x + fx * 3.1 + 0.9, 2.15, z + fz * 3.1],
+    position: [x + fx * dist + 0.9, 2.15 + (zoomOut - 1) * 0.8, z + fz * dist],
     target: [x, 1.05, z],
   }
 }

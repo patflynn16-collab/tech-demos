@@ -86,6 +86,16 @@ describe('camera poses', () => {
     }
   })
 
+  test('zoomOut pulls the desk pose further back and higher (portrait phones)', () => {
+    const near = deskCameraPose(2)
+    const far = deskCameraPose(2, 1.5)
+    const d = (p: typeof near) =>
+      Math.hypot(p.position[0] - p.target[0], p.position[2] - p.target[2])
+    expect(d(far)).toBeGreaterThan(d(near))
+    expect(far.position[1]).toBeGreaterThan(near.position[1])
+    expect(far.target).toEqual(near.target)
+  })
+
   test('all four presets exist with finite, distinct positions', () => {
     expect(PRESET_IDS.length).toBe(4)
     const keys = new Set<string>()
