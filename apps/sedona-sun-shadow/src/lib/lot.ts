@@ -47,6 +47,17 @@ export interface PatioStatus {
   detail: string
 }
 
+/** Readout dot color per status. */
+export const STATUS_COLORS: Record<PatioStatus['id'], string> = {
+  night: '#475089',
+  house: '#8a7b9c',
+  golden: '#e07a4a',
+  pergola: '#5a8a5e',
+  morning: '#e8b23a',
+  midday: '#f2a51f',
+  afternoon: '#e08a2e',
+}
+
 /** Wrap an angle difference into [-180, 180]. */
 export function wrapDeg(deg: number): number {
   return ((deg + 540) % 360) - 180
