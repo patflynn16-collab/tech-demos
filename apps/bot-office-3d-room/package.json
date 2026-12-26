@@ -1,6 +1,6 @@
 {
   "name": "bot-office-3d-room",
-  "description": "Interactive 3D Bot Office: 8 fleet workstations in a navy-and-gold studio with camera presets, live status beacons and a day/night toggle — Three.js + React Three Fiber, fully in-browser.",
+  "description": "Interactive 3D Bot Office: 8 seated bot figures typing away at fleet workstations in a navy-and-gold studio, with live status body language, camera presets, status beacons and a day/night toggle — Three.js + React Three Fiber, fully in-browser.",
   "private": true,
   "version": "0.1.0",
   "type": "module",

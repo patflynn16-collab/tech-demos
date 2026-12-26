@@ -3,10 +3,12 @@
  *
  * Engineering notes:
  * - Everything repeated is drawn with InstancedMesh (tiles, desks, legs,
- *   chairs, monitors, beacons…) from a handful of shared unit geometries,
- *   keeping the scene around ~20 draw calls (< 50 target incl. shadows).
+ *   chairs, monitors, beacons…) from a handful of shared unit geometries.
+ *   The 8 seated bot figures add just two more InstancedMeshes (lit body
+ *   parts + unlit visor/antenna glow), keeping the scene well under the
+ *   < 50 draw-call target including shadow passes.
  * - useFrame loops mutate Three.js objects through refs only — no React
- *   state is ever set from the frame loop.
+ *   state is ever set from the frame loop (poses, typing, nods included).
  * - Shared geometries/materials/textures are created imperatively once,
  *   marked `dispose={null}` on meshes, and explicitly disposed on unmount
  *   (CanvasTexture included).
@@ -26,6 +28,17 @@ import {
   type BotStatus,
   type CameraPose,
 } from '@/lib/bots'
+import {
+  BODY_PART,
+  BODY_PARTS_PER_BOT,
+  GLOW_PART,
+  GLOW_PARTS_PER_BOT,
+  STATUS_POSES,
+  approach,
+  botFromBodyInstance,
+  botFromGlowInstance,
+  standupPulse,
+} from '@/lib/figure'
 import { attachContextLossHandlers } from '@/lib/context-loss'
 
 // ---------------------------------------------------------------------------
@@ -139,8 +152,9 @@ function buildStatic() {
     for (const fwd of [-0.44, 0.44])
       for (const right of [-1.06, 1.06])
         dark.push({ p: at(fwd, right, 0.36), ry, s: [0.07, 0.72, 0.07] })
-    // Glass privacy panel behind the desk
-    glass.push({ p: at(-0.62, 0, 1.12), ry, s: [2.2, 0.72, 0.03] })
+    // Glass privacy divider behind the chair (sits behind the seated bot so
+    // its typing arms reach the desk without clipping through the pane)
+    glass.push({ p: at(-1.95, 0, 1.05), ry, s: [2.2, 0.9, 0.04] })
     // Monitor: base, neck, body + emissive screen facing the aisle
     dark.push({ p: at(0.1, 0, 0.84), ry, s: [0.34, 0.03, 0.22] })
     dark.push({ p: at(0.08, 0, 0.95), ry, s: [0.05, 0.22, 0.05] })
@@ -359,6 +373,335 @@ function CameraRig({ goal }: { goal: { pose: CameraPose; seq: number } }) {
         active.current = false
       }}
     />
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Seated bot figures — all 8 bots drawn with exactly 2 InstancedMeshes
+// (one lit body mesh with per-instance colours, one unlit glow mesh for
+// visors + antenna tips). Every pose is written in useFrame via refs only.
+// ---------------------------------------------------------------------------
+
+/** Bot root on the floor, centred slightly forward on the chair seat. */
+const SEAT_FWD = -1.1
+
+const SEATS = DESKS.map((desk) => ({
+  x: desk.position[0] + Math.sin(desk.rotationY) * SEAT_FWD,
+  z: desk.position[2] + Math.cos(desk.rotationY) * SEAT_FWD,
+  ry: desk.rotationY,
+}))
+
+// Bot-local space: x = right, y = up, z = toward the desk/monitor.
+const FIG = {
+  hip: { y: 0.66, z: -0.04 }, // lean pivot
+  pelvis: { c: [0, 0.58, -0.02], s: [0.36, 0.16, 0.34] },
+  // Offsets from the hip pivot (rotate with `lean`)
+  torso: { o: [0, 0.27, 0.01], s: [0.44, 0.5, 0.28] },
+  chest: { o: [0, 0.28, 0.16], s: [0.2, 0.2, 0.03] },
+  neck: { o: [0, 0.55, 0.0] },
+  shoulder: { x: 0.27, o: [0.42, 0.01] },
+  // Offsets from the neck pivot (rotate with `lean + nod`)
+  head: { o: [0, 0.17, 0.02], s: [0.3, 0.26, 0.28] },
+  visor: { o: [0, 0.19, 0.16], s: [0.22, 0.1, 0.02] },
+  antennaStem: { o: [0, 0.36, 0.02], s: [0.03, 0.16, 0.03] },
+  antennaTip: { o: [0, 0.47, 0.02], s: [0.07, 0.07, 0.07] },
+  // Limb segments
+  upperArm: { len: 0.36, s: [0.1, 0.36, 0.1] },
+  foreArm: { len: 0.4, s: [0.09, 0.4, 0.09] },
+  hand: { s: [0.1, 0.07, 0.15] },
+  // Arm swing angles (radians from straight-down, positive = forward)
+  armKeyboard: { upper: 0.42, fore: 1.55 },
+  armLap: { upper: 0.22, fore: 0.95 },
+  // Static lower body (local-space centres)
+  thigh: { c: [0.12, 0.56, 0.2], s: [0.14, 0.13, 0.42] },
+  shin: { c: [0.12, 0.26, 0.38], s: [0.13, 0.48, 0.13] },
+  foot: { c: [0.12, 0.04, 0.47], s: [0.12, 0.08, 0.22] },
+} as const
+
+/** Per-part plating colours; the torso is tinted with the bot's accent. */
+function bodyPartColor(part: number, accent: string, out: THREE.Color): THREE.Color {
+  switch (part) {
+    case BODY_PART.torso:
+      return out.set('#31415f').lerp(tmpColor2.set(accent), 0.25)
+    case BODY_PART.chest:
+      return out.set(accent)
+    case BODY_PART.head:
+      return out.set('#3b4e73')
+    case BODY_PART.pelvis:
+    case BODY_PART.thighL:
+    case BODY_PART.thighR:
+      return out.set('#263450')
+    case BODY_PART.upperArmL:
+    case BODY_PART.upperArmR:
+    case BODY_PART.foreArmL:
+    case BODY_PART.foreArmR:
+      return out.set('#2b3a57')
+    case BODY_PART.footL:
+    case BODY_PART.footR:
+      return out.set('#1a2336')
+    default: // antenna stem, shins, hands — dark joints
+      return out.set('#222c40')
+  }
+}
+
+const tmpColor2 = new THREE.Color()
+const ANIM_SLOTS = 6 // lean, typing, armRest, visor, sway, typingPhase
+
+function SeatedBots({
+  geometry,
+  statusesRef,
+  fxRef,
+  onSelectDesk,
+}: {
+  geometry: THREE.BoxGeometry
+  statusesRef: RefObject<readonly BotStatus[]>
+  fxRef: RefObject<FxChannel>
+  onSelectDesk: (index: number | null) => void
+}) {
+  const materials = useMemo(
+    () => ({
+      body: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.35 }),
+      glow: new THREE.MeshBasicMaterial({ toneMapped: false }),
+    }),
+    [],
+  )
+  useEffect(() => {
+    return () => {
+      materials.body.dispose()
+      materials.glow.dispose()
+    }
+  }, [materials])
+
+  const bodyRef = useRef<THREE.InstancedMesh | null>(null)
+  const glowRef = useRef<THREE.InstancedMesh | null>(null)
+  // Smoothed per-bot pose channels, eased toward the status targets each
+  // frame (refs only — never React state).
+  const animRef = useRef<Float32Array | null>(null)
+
+  useFrame(({ clock }, delta) => {
+    const body = bodyRef.current
+    const glow = glowRef.current
+    if (!body || !glow) return
+    const t = clock.elapsedTime
+    const dt = Math.min(delta, 0.1)
+    const statuses = statusesRef.current
+
+    let anim = animRef.current
+    if (!anim) {
+      // Seed smoothing channels at their targets so bots mount in-pose.
+      anim = new Float32Array(BOTS.length * ANIM_SLOTS)
+      for (let i = 0; i < BOTS.length; i++) {
+        const pose = STATUS_POSES[statuses[i]]
+        anim.set([pose.lean, pose.typing, pose.armRest, pose.visor, pose.sway, 0], i * ANIM_SLOTS)
+      }
+      animRef.current = anim
+    }
+
+    const pulse = standupPulse((t - fxRef.current.pulseStart) / PULSE_DURATION)
+
+    for (let i = 0; i < BOTS.length; i++) {
+      const pose = STATUS_POSES[statuses[i]]
+      const k = i * ANIM_SLOTS
+      const lean0 = (anim[k] = approach(anim[k], pose.lean, dt))
+      const typing = (anim[k + 1] = approach(anim[k + 1], pose.typing, dt))
+      const rest = (anim[k + 2] = approach(anim[k + 2], pose.armRest, dt))
+      const visor = (anim[k + 3] = approach(anim[k + 3], pose.visor, dt, 8))
+      const swayAmp = (anim[k + 4] = approach(anim[k + 4], pose.sway, dt))
+      const typingPhase = (anim[k + 5] += pose.typingSpeed * dt)
+
+      const seat = SEATS[i]
+      const phi = seat.ry
+      const yawUpper = phi + swayAmp * Math.sin(t * pose.swaySpeed + i * 1.3)
+      const breath = pose.breath * Math.sin(t * pose.breathSpeed + i * 0.9)
+      const lean = lean0 + breath
+      const headPitch = lean + pulse.nod
+      const base = i * BODY_PARTS_PER_BOT
+
+      // Local → world placement for one instance of `mesh`.
+      const put = (
+        mesh: THREE.InstancedMesh,
+        index: number,
+        lx: number,
+        ly: number,
+        lz: number,
+        pitch: number,
+        yaw: number,
+        s: readonly [number, number, number],
+      ) => {
+        tmpObj.position.set(
+          seat.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
+          ly,
+          seat.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
+        )
+        tmpObj.rotation.set(pitch, yaw, 0, 'YXZ')
+        tmpObj.scale.set(s[0], s[1], s[2])
+        tmpObj.updateMatrix()
+        mesh.setMatrixAt(index, tmpObj.matrix)
+      }
+
+      // Static lower body (follows the chair, not the lean).
+      put(body, base + BODY_PART.pelvis, ...(FIG.pelvis.c as [number, number, number]), 0, phi, FIG.pelvis.s)
+      for (const side of [-1, 1] as const) {
+        const tIdx = side < 0 ? BODY_PART.thighL : BODY_PART.thighR
+        const sIdx = side < 0 ? BODY_PART.shinL : BODY_PART.shinR
+        const fIdx = side < 0 ? BODY_PART.footL : BODY_PART.footR
+        put(body, base + tIdx, FIG.thigh.c[0] * side, FIG.thigh.c[1], FIG.thigh.c[2], 0, phi, FIG.thigh.s)
+        put(body, base + sIdx, FIG.shin.c[0] * side, FIG.shin.c[1], FIG.shin.c[2], 0, phi, FIG.shin.s)
+        put(body, base + fIdx, FIG.foot.c[0] * side, FIG.foot.c[1], FIG.foot.c[2], 0, phi, FIG.foot.s)
+      }
+
+      // Upper body rotates about the hip pivot by `lean`.
+      const cosL = Math.cos(lean)
+      const sinL = Math.sin(lean)
+      const leanY = (oy: number, oz: number) => FIG.hip.y + oy * cosL - oz * sinL
+      const leanZ = (oy: number, oz: number) => FIG.hip.z + oy * sinL + oz * cosL
+
+      put(
+        body,
+        base + BODY_PART.torso,
+        FIG.torso.o[0],
+        leanY(FIG.torso.o[1], FIG.torso.o[2]),
+        leanZ(FIG.torso.o[1], FIG.torso.o[2]),
+        lean,
+        yawUpper,
+        FIG.torso.s,
+      )
+      put(
+        body,
+        base + BODY_PART.chest,
+        FIG.chest.o[0],
+        leanY(FIG.chest.o[1], FIG.chest.o[2]),
+        leanZ(FIG.chest.o[1], FIG.chest.o[2]),
+        lean,
+        yawUpper,
+        FIG.chest.s,
+      )
+
+      // Head group nods about the neck pivot (lean + standup nod).
+      const neckY = leanY(FIG.neck.o[1], 0)
+      const neckZ = leanZ(FIG.neck.o[1], 0)
+      const cosH = Math.cos(headPitch)
+      const sinH = Math.sin(headPitch)
+      const headAt = (
+        mesh: THREE.InstancedMesh,
+        index: number,
+        o: readonly [number, number, number],
+        s: readonly [number, number, number],
+      ) =>
+        put(
+          mesh,
+          index,
+          o[0],
+          neckY + o[1] * cosH - o[2] * sinH,
+          neckZ + o[1] * sinH + o[2] * cosH,
+          headPitch,
+          yawUpper,
+          s,
+        )
+      headAt(body, base + BODY_PART.head, FIG.head.o, FIG.head.s)
+      headAt(body, base + BODY_PART.antennaStem, FIG.antennaStem.o, FIG.antennaStem.s)
+      headAt(glow, i * GLOW_PARTS_PER_BOT + GLOW_PART.visor, FIG.visor.o, FIG.visor.s)
+      headAt(glow, i * GLOW_PARTS_PER_BOT + GLOW_PART.antennaTip, FIG.antennaTip.o, FIG.antennaTip.s)
+
+      // Arms: blend keyboard ↔ lap swing angles, add the typing rhythm.
+      const shoulderY = leanY(FIG.shoulder.o[0], FIG.shoulder.o[1])
+      const shoulderZ = leanZ(FIG.shoulder.o[0], FIG.shoulder.o[1])
+      for (const side of [-1, 1] as const) {
+        const sx = FIG.shoulder.x * side
+        const beat = Math.sin(typingPhase + (side < 0 ? 0 : Math.PI)) * typing
+        const aU =
+          lean + FIG.armKeyboard.upper + (FIG.armLap.upper - FIG.armKeyboard.upper) * rest + beat * 0.05
+        const aF =
+          lean + FIG.armKeyboard.fore + (FIG.armLap.fore - FIG.armKeyboard.fore) * rest + beat * 0.14
+        const elbowY = shoulderY - Math.cos(aU) * FIG.upperArm.len
+        const elbowZ = shoulderZ + Math.sin(aU) * FIG.upperArm.len
+        const uIdx = side < 0 ? BODY_PART.upperArmL : BODY_PART.upperArmR
+        const fIdx = side < 0 ? BODY_PART.foreArmL : BODY_PART.foreArmR
+        const hIdx = side < 0 ? BODY_PART.handL : BODY_PART.handR
+        put(body, base + uIdx, sx, (shoulderY + elbowY) / 2, (shoulderZ + elbowZ) / 2, -aU, yawUpper, FIG.upperArm.s)
+        put(
+          body,
+          base + fIdx,
+          sx,
+          elbowY - (Math.cos(aF) * FIG.foreArm.len) / 2,
+          elbowZ + (Math.sin(aF) * FIG.foreArm.len) / 2,
+          -aF,
+          yawUpper,
+          FIG.foreArm.s,
+        )
+        put(
+          body,
+          base + hIdx,
+          sx,
+          elbowY - Math.cos(aF) * (FIG.foreArm.len + 0.05),
+          elbowZ + Math.sin(aF) * (FIG.foreArm.len + 0.05),
+          -(aF - Math.PI / 2) * 0.35,
+          yawUpper,
+          FIG.hand.s,
+        )
+      }
+
+      // Visor + antenna glow: status level, focus pulse, gold standup flash.
+      const level = Math.min(
+        1.2,
+        Math.max(0.12, visor + pose.visorPulse * 0.5 * Math.sin(t * 3.1 + i * 0.8)),
+      )
+      tmpColor.set(BOTS[i].accent).multiplyScalar(0.3 + 0.9 * level)
+      if (pulse.flash > 0) tmpColor.lerp(goldColor, pulse.flash * 0.85)
+      glow.setColorAt(i * GLOW_PARTS_PER_BOT + GLOW_PART.visor, tmpColor)
+      glow.setColorAt(i * GLOW_PARTS_PER_BOT + GLOW_PART.antennaTip, tmpColor.multiplyScalar(0.9))
+    }
+
+    body.instanceMatrix.needsUpdate = true
+    glow.instanceMatrix.needsUpdate = true
+    if (glow.instanceColor) glow.instanceColor.needsUpdate = true
+  })
+
+  const pickBot = (e: ThreeEvent<MouseEvent>, toBot: (instanceId: number) => number) => {
+    e.stopPropagation()
+    if (e.instanceId === undefined) return
+    const bot = toBot(e.instanceId)
+    if (bot >= 0 && bot < BOTS.length) onSelectDesk(bot)
+  }
+  const hoverOn = () => {
+    document.body.style.cursor = 'pointer'
+  }
+  const hoverOff = () => {
+    document.body.style.cursor = ''
+  }
+
+  return (
+    <group>
+      {/* Lit plating: pelvis, torso, head, limbs — per-instance colours */}
+      <instancedMesh
+        ref={(mesh) => {
+          bodyRef.current = mesh
+          if (mesh) {
+            for (let i = 0; i < BOTS.length; i++)
+              for (let p = 0; p < BODY_PARTS_PER_BOT; p++)
+                mesh.setColorAt(i * BODY_PARTS_PER_BOT + p, bodyPartColor(p, BOTS[i].accent, tmpColor))
+            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+          }
+        }}
+        args={[geometry, materials.body, BOTS.length * BODY_PARTS_PER_BOT]}
+        onClick={(e) => pickBot(e, botFromBodyInstance)}
+        onPointerOver={hoverOn}
+        onPointerOut={hoverOff}
+        castShadow
+        frustumCulled={false}
+        dispose={null}
+      />
+      {/* Unlit glow: visors + antenna tips, coloured every frame */}
+      <instancedMesh
+        ref={glowRef}
+        args={[geometry, materials.glow, BOTS.length * GLOW_PARTS_PER_BOT]}
+        onClick={(e) => pickBot(e, botFromGlowInstance)}
+        onPointerOver={hoverOn}
+        onPointerOut={hoverOff}
+        frustumCulled={false}
+        dispose={null}
+      />
+    </group>
   )
 }
 
@@ -644,6 +987,13 @@ function Office({
         ref={(mesh) => applyInstances(mesh, STATIC.foliage)}
         castShadow
         dispose={null}
+      />
+      {/* Seated bot figures (clickable, status-animated, standup-aware) */}
+      <SeatedBots
+        geometry={assets.box}
+        statusesRef={statusesRef}
+        fxRef={fxRef}
+        onSelectDesk={onSelectDesk}
       />
       {/* Status beacons — animated per-frame via refs only */}
       <instancedMesh

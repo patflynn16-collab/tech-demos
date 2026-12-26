@@ -41,3 +41,14 @@
 - `bun install && bun run dev` opens the office; clicking any desk flies the camera in and the card works.
 - All tests pass (including context-loss recovery), build is clean, hosted build works under `/bot-office-3d-room/`.
 - One PR with test summary, an active-state screenshot, and a video (presets + desk click + lighting toggle).
+
+## Increment 2 — seated bot figures
+
+**Goal:** the office feels alive — a stylized, fleet-authentic seated bot figure works at every one of the 8 workstations.
+
+- Each figure: torso + head with glowing visor and antenna, role-accent chest panel, two-segment arms with hands at the keyboard, seated legs — built entirely from the shared unit box so all 8 bots cost only two extra `InstancedMesh`es (lit body with per-instance colours + unlit glow).
+- Live status body language, zero React state in `useFrame`: `Active` = rhythmic typing + breathing + bright visor; `Focus` = leaned-in + pulsing visor + steady typing; `Idle` = leaned-back, hands on lap, dim visor, slow sway. Pose channels ease between statuses with frame-rate-independent smoothing.
+- Fleet Standup: synchronized celebratory head-nod + gold visor flash across all 8 figures, sharing the existing pulse clock.
+- Clicking a seated bot selects its workstation exactly like clicking the desk (instanceId → bot picking maps in `lib/figure.ts`).
+- Layout adjustments: the per-desk glass privacy pane moved behind the chairs (so typing arms never clip through it) and the desk camera pose widened sideways so a selected bot reads clearly past its monitor.
+- Pure pose math lives in `lib/figure.ts` with `bun test` coverage (`tests/figure.test.ts`); disposal + context-loss guarantees unchanged.

@@ -147,10 +147,12 @@ export function deskCameraPose(i: number, zoomOut = 1): CameraPose {
   const desk = DESKS[i]
   const [fx, fz] = deskFacing(desk)
   const [x, , z] = desk.position
+  // Offset sideways and slightly up so the seated bot reads clearly past
+  // its monitor instead of hiding behind it.
   const dist = 3.1 * zoomOut
   return {
-    position: [x + fx * dist + 0.9, 2.15 + (zoomOut - 1) * 0.8, z + fz * dist],
-    target: [x, 1.05, z],
+    position: [x + fx * dist + 1.6, 2.4 + (zoomOut - 1) * 0.8, z + fz * dist],
+    target: [x, 1.12, z],
   }
 }
 
