@@ -168,13 +168,13 @@ interface Stop {
 
 /** Key lighting stops by solar altitude (degrees). */
 const STOPS: readonly Stop[] = [
-  { alt: -12, sky: hex('#0b1026'), fog: hex('#141a33'), sun: hex('#1a2038'), sunI: 0, amb: 0.16 },
-  { alt: -4, sky: hex('#252a4e'), fog: hex('#4a3a55'), sun: hex('#b06a4a'), sunI: 0.12, amb: 0.22 },
-  { alt: 0, sky: hex('#5d4a6e'), fog: hex('#b06a56'), sun: hex('#ff7f3f'), sunI: 0.7, amb: 0.3 },
-  { alt: 8, sky: hex('#9c7a9e'), fog: hex('#e8926a'), sun: hex('#ffa04d'), sunI: 1.9, amb: 0.42 },
-  { alt: 22, sky: hex('#7fb4e6'), fog: hex('#e8c29a'), sun: hex('#ffd9a0'), sunI: 2.7, amb: 0.55 },
-  { alt: 45, sky: hex('#67a9ea'), fog: hex('#dfd2b8'), sun: hex('#fff1d6'), sunI: 3.2, amb: 0.66 },
-  { alt: 80, sky: hex('#5aa2ec'), fog: hex('#e4dac4'), sun: hex('#fff7e8'), sunI: 3.4, amb: 0.7 },
+  { alt: -12, sky: hex('#0b1026'), fog: hex('#141a33'), sun: hex('#1a2038'), sunI: 0, amb: 0.18 },
+  { alt: -4, sky: hex('#2c3158'), fog: hex('#54425f'), sun: hex('#b06a4a'), sunI: 0.15, amb: 0.28 },
+  { alt: 0, sky: hex('#6e5880'), fog: hex('#c27a60'), sun: hex('#ff7f3f'), sunI: 1.3, amb: 0.5 },
+  { alt: 8, sky: hex('#a388ab'), fog: hex('#eda075'), sun: hex('#ffa04d'), sunI: 2.3, amb: 0.6 },
+  { alt: 22, sky: hex('#7fb4e6'), fog: hex('#e8c29a'), sun: hex('#ffd9a0'), sunI: 2.8, amb: 0.62 },
+  { alt: 45, sky: hex('#67a9ea'), fog: hex('#dfd2b8'), sun: hex('#fff1d6'), sunI: 3.2, amb: 0.68 },
+  { alt: 80, sky: hex('#5aa2ec'), fog: hex('#e4dac4'), sun: hex('#fff7e8'), sunI: 3.4, amb: 0.72 },
 ]
 
 /** Interpolated sky/lighting state for a solar altitude. */

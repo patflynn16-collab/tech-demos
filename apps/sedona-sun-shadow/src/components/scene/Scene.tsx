@@ -109,45 +109,50 @@ function mulberry32(seed: number) {
 
 const STRATA_COLORS = ['#8e3b22', '#a34a2b', '#b85c33', '#c9763f', '#d98e4a']
 
-/** Procedural red-rock buttes: stacked, shrinking rocky cylinders. */
+/** Procedural red-rock mesas & buttes: stacked, banded rocky cylinders. */
 function buildMesas(): Inst[] {
   const out: Inst[] = []
   const rand = mulberry32(7)
-  // [bearingDeg from north, distance, base radius, total height, layers]
-  const buttes: Array<[number, number, number, number, number]> = [
-    [338, 96, 26, 17, 6],
-    [12, 84, 13, 12, 5],
-    [38, 92, 20, 15, 6],
-    [62, 102, 16, 11, 5],
-    [88, 112, 24, 13, 5],
-    [115, 118, 14, 8, 4],
-    [288, 108, 12, 9, 4],
-    [205, 132, 30, 9, 4],
-    [250, 126, 18, 7, 3],
+  // [bearingDeg, distance, base radius, height, layers, taper, elongation]
+  // taper ~0.3 = flat-topped mesa, ~0.6 = steeper butte.
+  const buttes: Array<[number, number, number, number, number, number, number]> = [
+    [338, 96, 26, 17, 6, 0.34, 1.6],
+    [12, 84, 13, 12, 5, 0.55, 1.1],
+    [38, 92, 20, 15, 6, 0.42, 1.3],
+    [62, 102, 16, 11, 5, 0.3, 1.8],
+    [88, 112, 24, 13, 5, 0.32, 1.7],
+    [115, 118, 14, 8, 4, 0.28, 1.5],
+    [288, 108, 12, 9, 4, 0.5, 1.2],
+    [205, 132, 30, 9, 4, 0.26, 1.9],
+    [250, 126, 18, 7, 3, 0.3, 1.6],
   ]
-  for (const [bearing, dist, radius, height, layers] of buttes) {
+  for (const [bearing, dist, radius, height, layers, taper, elong] of buttes) {
     const a = (bearing * Math.PI) / 180
     const cx = Math.sin(a) * dist
     const cz = -Math.cos(a) * dist
+    // Elongate across the line of sight so silhouettes read as long mesas.
+    const ry = a + Math.PI / 2 + (rand() - 0.5) * 0.3
     let y = 0
     for (let i = 0; i < layers; i++) {
       const t = i / layers
       const layerH = (height / layers) * (1.25 - t * 0.5)
-      const r = radius * (1 - t * 0.78) * (0.92 + rand() * 0.16)
+      // Stepped, mostly-vertical profile: radius eases in near the top only.
+      const r = radius * (1 - t * t * taper) * (0.95 + rand() * 0.1)
       out.push({
-        p: [cx + (rand() - 0.5) * 2, y + layerH / 2, cz + (rand() - 0.5) * 2],
-        ry: rand() * Math.PI,
-        s: [r * 2, layerH, r * 2],
+        p: [cx + (rand() - 0.5) * 1.5, y + layerH / 2, cz + (rand() - 0.5) * 1.5],
+        ry,
+        s: [r * 2 * elong, layerH, r * 2],
         c: STRATA_COLORS[(i + Math.floor(rand() * 2)) % STRATA_COLORS.length],
       })
       y += layerH
     }
-    // Cap knob on some buttes
+    // Rim-rock cap crowning the wide mesas
     if (radius > 15) {
+      const capR = radius * (1 - taper) * 0.92
       out.push({
-        p: [cx, y + 1.2, cz],
-        ry: rand() * Math.PI,
-        s: [radius * 0.5, 2.6, radius * 0.5],
+        p: [cx, y + 1.1, cz],
+        ry,
+        s: [capR * 2 * elong, 2.2, capR * 2],
         c: '#8e3b22',
       })
     }
