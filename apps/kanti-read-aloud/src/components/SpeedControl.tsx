@@ -42,6 +42,7 @@ export function SpeedControl({
             variant="outline"
             size="icon"
             aria-label="Slower"
+            disabled={speed <= SPEED_MIN}
             onClick={() => onChange(stepSpeed(speed, -1))}
           >
             <Minus />
@@ -53,6 +54,7 @@ export function SpeedControl({
             variant="outline"
             size="icon"
             aria-label="Faster"
+            disabled={speed >= SPEED_MAX}
             onClick={() => onChange(stepSpeed(speed, 1))}
           >
             <Plus />

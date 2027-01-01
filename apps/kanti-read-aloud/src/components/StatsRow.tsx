@@ -18,7 +18,7 @@ function Stat({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="truncate text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+      <dt className="text-[0.65rem] leading-tight font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </dt>
       <dd className={`font-mono text-sm tabular-nums ${accentClass ?? ""}`}>{value}</dd>
@@ -58,10 +58,10 @@ export function StatsRow({ stats }: { stats: SynthStats }) {
         accentClass="text-status-amber"
       />
       <Stat
-        label="Engine download"
+        label="Download (wasm + voice)"
         value={
           stats.engineBytes != null && stats.engineBytes > 0
-            ? `${formatBytes(stats.engineBytes)} (wasm + voice)`
+            ? formatBytes(stats.engineBytes)
             : "—"
         }
       />
